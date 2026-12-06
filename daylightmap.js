@@ -7,6 +7,7 @@ class DaylightMap {
     this.options = {
       tickDur: options.tickDur || 400,
       shadowOpacity: options.shadowOpacity != null ? options.shadowOpacity : 0.7,
+      shadowEdgeBlurX: options.shadowEdgeBlurX != null ? options.shadowEdgeBlurX : 10,
       bgColorLeft: options.bgColorLeft || "#42448A",
       bgColorRight: options.bgColorRight || "#42448A",
       lightsColor: options.lightsColor || "#FFBEA0",
@@ -59,6 +60,7 @@ class DaylightMap {
     this.cities = [];
     this.animInterval = null;
     this.clockInterval = null;
+    this.mapInterval = null;
     this.currDate = date || new Date();
     this.worldData = null;
     this.citiesData = this.getBuiltInCitiesArray();
@@ -390,6 +392,20 @@ class DaylightMap {
     });
     defs.appendChild(radialGrad);
 
+    // Equal X and Y blur so the shadow edge fades evenly in both axes
+    const shadowEdgeFilter = this.createSvgEl("filter", {
+      id: "shadowEdgeFade",
+      x: "-20%",
+      y: "-20%",
+      width: "140%",
+      height: "140%"
+    });
+    shadowEdgeFilter.appendChild(this.createSvgEl("feGaussianBlur", {
+      in: "SourceGraphic",
+      stdDeviation: this.options.shadowEdgeBlurX
+    }));
+    defs.appendChild(shadowEdgeFilter);
+
     this.svg.appendChild(defs);
   }
 
@@ -429,11 +445,13 @@ class DaylightMap {
   }
 
   drawPath() {
+    const dStr = this.getPathString(this.isNorthSun());
     this.svg.appendChild(this.createSvgEl("path", {
       id: "nightPath",
       fill: "rgb(0,0,0)",
       "fill-opacity": this.options.shadowOpacity,
-      d: this.getPathString(this.isNorthSun())
+      filter: "url(#shadowEdgeFade)",
+      d: dStr
     }));
   }
 
@@ -788,10 +806,18 @@ class DaylightMap {
   }
 
   redrawPath() {
+    const dStr = this.getPathString(this.isNorthSun());
     const nightPath = this.svg.querySelector("#nightPath");
     if (nightPath) {
-      nightPath.setAttribute("d", this.getPathString(this.isNorthSun()));
+      nightPath.setAttribute("d", dStr);
     }
+  }
+
+  // Synchronized per-minute refresh for shadow, cities, and red three-hour lines
+  redrawMinuteLayers() {
+    this.redrawPath();
+    this.redrawCities();
+    this.redrawThreeHourLines();
   }
 
   redrawAll(increment = 15) {
@@ -855,6 +881,28 @@ class DaylightMap {
     clearInterval(this.animInterval);
   }
 
+  startLiveTimers() {
+    clearInterval(this.clockInterval);
+    clearInterval(this.mapInterval);
+
+    // Clock in top-right refreshes every 10 seconds
+    this.clockInterval = setInterval(() => {
+      if (this.isAnimating) return;
+      this.currDate = new Date();
+      document.dispatchEvent(new CustomEvent("update-date-time", { detail: this.currDate }));
+    }, 10000);
+
+    // Cities, shadow, and red lines refresh together once per minute
+    const syncMinuteTick = () => {
+      if (this.isAnimating) return;
+      this.currDate = new Date();
+      this.redrawSun();
+      this.redrawMinuteLayers();
+    };
+
+    this.mapInterval = setInterval(syncMinuteTick, 60000);
+  }
+
   init() {
     this.drawAll();
 
@@ -880,15 +928,7 @@ class DaylightMap {
       })
       .catch(() => {});
 
-    this.clockInterval = setInterval(() => {
-      if (this.isAnimating) return;
-      this.currDate = new Date();
-      this.redrawPath();
-      this.redrawSun();
-      this.redrawCities();
-      this.redrawThreeHourLines();
-      document.dispatchEvent(new CustomEvent("update-date-time", { detail: this.currDate }));
-    }, 10000);
+    this.startLiveTimers();
   }
 }
 
