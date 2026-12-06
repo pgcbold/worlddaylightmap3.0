@@ -801,14 +801,20 @@ class DaylightMap {
     const sun = this.svg.querySelector("#sun");
     const sunWrap = this.svg.querySelector("#sun-wrap");
 
+    // 1. Land below shadow and sun
     if (landGroup && nightPath) this.svg.insertBefore(landGroup, nightPath);
-    if (equator && nightPath) this.svg.insertBefore(equator, nightPath);
-    this.svg.querySelectorAll(".latitude-line").forEach((latLine) => {
-      if (nightPath) this.svg.insertBefore(latLine, nightPath);
-    });
-    if (sun && landGroup) this.svg.insertBefore(sun, landGroup);
-    if (sunWrap && landGroup) this.svg.insertBefore(sunWrap, landGroup);
 
+    // 2. Shadow and sun below horizontal latitude lines
+    if (nightPath && sun) this.svg.insertBefore(sun, nightPath);
+    if (nightPath && sunWrap) this.svg.insertBefore(sunWrap, nightPath);
+
+    // 3. Horizontal lines (equator, tropics, polar circles) above shadow & sun
+    if (equator) this.svg.appendChild(equator);
+    this.svg.querySelectorAll(".latitude-line").forEach((latLine) => {
+      this.svg.appendChild(latLine);
+    });
+
+    // 4. Red three-hour lines & time labels above horizontal lines
     this.svg.querySelectorAll(".three-hour-line, .three-hour-label-box, .three-hour-label").forEach((el) => {
       this.svg.appendChild(el);
     });
