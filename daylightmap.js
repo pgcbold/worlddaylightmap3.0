@@ -43,7 +43,7 @@ class DaylightMap {
     };
 
     this.PRECISION_LAT = 1;
-    this.PRECISION_LNG = 2;
+    this.PRECISION_LNG = 4;
 
     this.MAP_WIDTH = window.innerWidth || document.documentElement.clientWidth || 1200;
     this.MAP_HEIGHT = window.innerHeight || document.documentElement.clientHeight || 600;
@@ -144,18 +144,38 @@ class DaylightMap {
     return this.isDaylight(this.getSunPositionObj(this.currDate, 90, 0));
   }
 
+  // Binary search refinement for sub-degree terminator smoothness
+  refineTerminatorLat(latA, latB, lng) {
+    let lo = latA;
+    let hi = latB;
+    const loIsDay = this.isDaylight(this.getSunPositionObj(this.currDate, lo, lng));
+    for (let i = 0; i < 12; i++) {
+      const mid = (lo + hi) * 0.5;
+      const midIsDay = this.isDaylight(this.getSunPositionObj(this.currDate, mid, lng));
+      if (midIsDay === loIsDay) {
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+    return (lo + hi) * 0.5;
+  }
+
   getSunriseSunsetLatitude(lng, northSun) {
     const startLat = northSun ? -90 : 90;
     const endLat = northSun ? 90 : -90;
-    const delta = northSun ? this.PRECISION_LAT : -this.PRECISION_LAT;
-    let lat = startLat;
-    while (lat !== endLat) {
+    const step = northSun ? 2 : -2;
+    let prevLat = startLat;
+    let lat = startLat + step;
+
+    while ((step > 0 && lat <= endLat) || (step < 0 && lat >= endLat)) {
       if (this.isDaylight(this.getSunPositionObj(this.currDate, lat, lng))) {
-        return lat;
+        return this.refineTerminatorLat(prevLat, lat, lng);
       }
-      lat += delta;
+      prevLat = lat;
+      lat += step;
     }
-    return lat;
+    return endLat;
   }
 
   getAllSunPositionsAtLng(lng) {
@@ -168,7 +188,7 @@ class DaylightMap {
         peak = alt;
         result = [peak, lat];
       }
-      lat += this.PRECISION_LNG;
+      lat += this.PRECISION_LAT;
     }
     return result;
   }
@@ -288,8 +308,8 @@ class DaylightMap {
     };
   }
 
-  // Smooth centripetal/uniform Catmull-Rom spline converted to cubic Bézier segments
-  buildSmoothPathString(points, tension = 0.5) {
+  // Smooth non-overshooting Catmull-Rom spline converted to cubic Bézier segments
+  buildSmoothPathString(points) {
     if (!points || points.length === 0) return "";
     if (points.length === 1) return ` L ${points[0].x.toFixed(2)},${points[0].y.toFixed(2)}`;
     if (points.length === 2) {
@@ -302,10 +322,10 @@ class DaylightMap {
       const p2 = points[i + 1];
       const p3 = points[i + 2 < points.length ? i + 2 : i + 1];
 
-      const cp1x = p1.x + ((p2.x - p0.x) / 6) * (tension * 2);
-      const cp1y = p1.y + ((p2.y - p0.y) / 6) * (tension * 2);
-      const cp2x = p2.x - ((p3.x - p1.x) / 6) * (tension * 2);
-      const cp2y = p2.y - ((p3.y - p1.y) / 6) * (tension * 2);
+      const cp1x = p1.x + (p2.x - p0.x) / 6;
+      const cp1y = p1.y + (p2.y - p0.y) / 6;
+      const cp2x = p2.x - (p3.x - p1.x) / 6;
+      const cp2y = p2.y - (p3.y - p1.y) / 6;
 
       d += ` C ${cp1x.toFixed(2)},${cp1y.toFixed(2)} ${cp2x.toFixed(2)},${cp2y.toFixed(2)} ${p2.x.toFixed(2)},${p2.y.toFixed(2)}`;
     }
