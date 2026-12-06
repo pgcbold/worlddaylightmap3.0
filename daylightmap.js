@@ -43,7 +43,7 @@ class DaylightMap {
     };
 
     this.PRECISION_LAT = 1;
-    this.PRECISION_LNG = 10;
+    this.PRECISION_LNG = 2;
 
     this.MAP_WIDTH = window.innerWidth || document.documentElement.clientWidth || 1200;
     this.MAP_HEIGHT = window.innerHeight || document.documentElement.clientHeight || 600;
@@ -288,8 +288,8 @@ class DaylightMap {
     };
   }
 
-  // Smooth basis spline path string without requiring D3 v3
-  buildSmoothPathString(points) {
+  // Smooth centripetal/uniform Catmull-Rom spline converted to cubic Bézier segments
+  buildSmoothPathString(points, tension = 0.5) {
     if (!points || points.length === 0) return "";
     if (points.length === 1) return ` L ${points[0].x.toFixed(2)},${points[0].y.toFixed(2)}`;
     if (points.length === 2) {
@@ -302,10 +302,10 @@ class DaylightMap {
       const p2 = points[i + 1];
       const p3 = points[i + 2 < points.length ? i + 2 : i + 1];
 
-      const cp1x = p1.x + (p2.x - p0.x) / 6;
-      const cp1y = p1.y + (p2.y - p0.y) / 6;
-      const cp2x = p2.x - (p3.x - p1.x) / 6;
-      const cp2y = p2.y - (p3.y - p1.y) / 6;
+      const cp1x = p1.x + ((p2.x - p0.x) / 6) * (tension * 2);
+      const cp1y = p1.y + ((p2.y - p0.y) / 6) * (tension * 2);
+      const cp2x = p2.x - ((p3.x - p1.x) / 6) * (tension * 2);
+      const cp2y = p2.y - ((p3.y - p1.y) / 6) * (tension * 2);
 
       d += ` C ${cp1x.toFixed(2)},${cp1y.toFixed(2)} ${cp2x.toFixed(2)},${cp2y.toFixed(2)} ${p2.x.toFixed(2)},${p2.y.toFixed(2)}`;
     }
@@ -581,7 +581,7 @@ class DaylightMap {
         return geom.coordinates.map((poly) => poly.map(ringToPath).join(" ")).join(" ");
       }
       if (geom.type === "Feature") {
-        return geomToPath(geom.geometry);
+        return geom.geometry ? geomToPath(geom.geometry) : "";
       }
       if (geom.type === "FeatureCollection") {
         return geom.features.map(geomToPath).join(" ");
@@ -872,6 +872,15 @@ class DaylightMap {
   }
 }
 
+function formatDayMonth(date) {
+  if (typeof moment !== "undefined" && moment) {
+    return moment(date).format("DD MMM");
+  }
+  const day = String(date.getDate()).padStart(2, "0");
+  const month = date.toLocaleString("en-US", { month: "short" });
+  return `${day} ${month}`;
+}
+
 function updateDateTime(date) {
   const d = date instanceof Date ? date : new Date(date);
   const timeEl = document.querySelector(".curr-time span");
@@ -879,7 +888,7 @@ function updateDateTime(date) {
 
   if (typeof moment !== "undefined" && moment) {
     if (timeEl) timeEl.textContent = moment(d).format("HH:mm");
-    if (dateEl) dateEl.textContent = moment(d).format("DD MMM");
+    if (dateEl) dateEl.textContent = formatDayMonth(d);
     return;
   }
 
@@ -887,7 +896,7 @@ function updateDateTime(date) {
     timeEl.textContent = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
   }
   if (dateEl) {
-    dateEl.textContent = d.toLocaleDateString([], { day: "2-digit", month: "short" });
+    dateEl.textContent = formatDayMonth(d);
   }
 }
 
