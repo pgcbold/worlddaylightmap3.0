@@ -1,1 +1,0 @@
-# worlddaylightmap3.0
